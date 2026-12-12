@@ -1,0 +1,24 @@
+{
+  "name": "school-lms",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "api": "npm run dev -w @slms/api",
+    "web": "npm run dev -w @slms/web",
+    "mobile": "npm run start -w @slms/mobile",
+    "db:migrate": "npm run migrate -w @slms/api",
+    "make-admin": "npm run make-admin -w @slms/api --",
+    "build": "npm run build -w @slms/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "npm run lint -w @slms/web",
+    "test": "npm run test -w @slms/shared && npm run test:db",
+    "test:db": "node db/tests/run.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3"
+  }
+}

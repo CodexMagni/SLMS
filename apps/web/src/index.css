@@ -1,0 +1,61 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/urbanist';
+
+/* Colour values come from @slms/shared (palettes) and are set as variables in theme.ts. */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-control: var(--control);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-ember: var(--ember);
+  --color-on-ember: var(--onEmber);
+  --color-ember-soft: var(--emberSoft);
+  --color-ember-text: var(--emberText);
+  --color-jacaranda: var(--jacaranda);
+  --color-jacaranda-soft: var(--jacarandaSoft);
+  --color-jacaranda-text: var(--jacarandaText);
+  --color-good: var(--good);
+  --color-good-soft: var(--goodSoft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warnSoft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--badSoft);
+  --color-glow: var(--glow);
+  --font-sans: 'Urbanist Variable', system-ui, sans-serif;
+}
+
+@layer base {
+  html { color-scheme: dark; }
+  html[data-theme='light'] { color-scheme: light; }
+  body { @apply bg-bg font-sans text-base font-medium text-text antialiased; }
+  h1, h2, h3 { @apply font-semibold text-balance; }
+  h1 { @apply text-3xl tracking-tight; }
+  h2 { @apply text-lg; }
+  button, select, label, summary { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--emberText); outline-offset: 2px; }
+  table, .nums { font-variant-numeric: lining-nums tabular-nums; }
+  ::selection { background: var(--jacaranda); color: #fff; }
+  dialog { margin: auto; }
+  dialog::backdrop { background: rgb(8 5 12 / 0.65); }
+}
+
+@utility card { @apply rounded-2xl border border-line bg-surface; }
+@utility field {
+  @apply h-11 w-full rounded-xl border border-control bg-bg px-3.5 text-text placeholder:text-muted;
+  &[aria-invalid='true'] { @apply border-bad; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ring-arc { animation: draw 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+  @keyframes draw { from { stroke-dasharray: 0 1000; } }
+  dialog[open] { animation: rise 0.18s ease-out; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+}
+
+@layer components {
+  .nav-tool { @apply grid size-11 place-items-center rounded-full text-muted transition hover:bg-raised hover:text-text; }
+}
