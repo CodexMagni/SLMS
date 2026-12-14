@@ -1,6 +1,7 @@
 // Puts an existing account on the platform team, so it can approve schools.
 // Usage: npm run make-admin -- you@example.com
 import pg from 'pg'
+import '../src/patientConnect'
 
 const email = process.argv[2]?.trim().toLowerCase()
 const url = process.env.DATABASE_URL

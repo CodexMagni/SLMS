@@ -1,4 +1,5 @@
 import pg from 'pg'
+import './patientConnect'
 import type { TokenUser } from './auth'
 
 // Dates stay as 'YYYY-MM-DD' (no time zone shifts) and numeric columns come back as numbers.

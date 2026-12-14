@@ -2,6 +2,7 @@
 // Check who is asking before you run this. Usage: npm run reset-password -- person@example.com
 import { randomBytes } from 'node:crypto'
 import pg from 'pg'
+import '../src/patientConnect'
 import { hashPassword } from '../src/auth'
 
 const email = process.argv[2]?.trim().toLowerCase()

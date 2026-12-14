@@ -1,6 +1,7 @@
 // Applies db/migrations/*.sql to the database in DATABASE_URL, in name order, each one once, each in a transaction.
 import { readdirSync, readFileSync } from 'node:fs'
 import pg from 'pg'
+import '../src/patientConnect'
 
 const url = process.env.DATABASE_URL
 if (!url) { console.error('Set DATABASE_URL in .env first (your Neon connection string).'); process.exit(1) }
