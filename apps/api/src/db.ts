@@ -1,4 +1,5 @@
 import pg from 'pg'
+import type { TokenUser } from './auth'
 
 // Dates stay as 'YYYY-MM-DD' (no time zone shifts) and numeric columns come back as numbers.
 pg.types.setTypeParser(1082, (v) => v)
@@ -14,11 +15,12 @@ export function createPool(connectionString: string) {
 }
 
 /** Runs `fn` in one transaction as the given user, with every row-level rule applied. */
-export async function asUser<T>(pool: pg.Pool, userId: string, fn: (db: Db) => Promise<T>): Promise<T> {
+export async function asUser<T>(pool: pg.Pool, user: TokenUser, fn: (db: Db) => Promise<T>): Promise<T> {
   const db = await pool.connect()
   try {
     await db.query('BEGIN')
-    await db.query(`SELECT set_config('request.user_id', $1, true)`, [userId])
+    const { rows: [r] } = await db.query(`SELECT set_config('request.user_id', $1, true), (SELECT token_version FROM auth.users WHERE id = $1::uuid) AS version`, [user.id])
+    if (r.version !== user.version) throw Object.assign(new Error('Your session has ended. Sign in again.'), { status: 401 })
     await db.query('SET LOCAL ROLE authenticated')
     const result = await fn(db)
     await db.query('COMMIT')
@@ -55,6 +57,7 @@ export function publicError(e: unknown): { status: number; message: string } {
     case '42501': return { status: 403, message: "You're not allowed to do that." }
     case '23505': return { status: 409, message: 'That already exists.' }
     case '23503': return { status: 400, message: 'Something this refers to no longer exists. Refresh and try again.' }
+    case '42P01': case '42703': case '42883': return { status: 500, message: 'The database is missing the latest update. Run: npm run db:migrate' }
     case '23514': case '22P02': case '22007': case '22008': return { status: 400, message: 'Check the values you entered.' }
     default: return { status: 500, message: 'Something went wrong on the server. Try again.' }
   }

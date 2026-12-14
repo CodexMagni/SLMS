@@ -18,6 +18,22 @@ export const signUpSchema = z.object({
 })
 export type SignUpInput = z.infer<typeof signUpSchema>
 
+export const changePasswordSchema = z.object({
+  current: z.string().min(1, 'Enter your current password'),
+  next: z.string().min(10, 'Use at least 10 characters').max(200),
+})
+
+export const announcementSchema = z.object({
+  title: z.string().trim().min(1, 'Give it a title').max(100),
+  body: z.string().trim().min(1, 'Write the message').max(2000),
+})
+
+export const supportNoteSchema = z.object({
+  kind: z.enum(['note', 'call', 'meeting', 'plan']),
+  body: z.string().trim().min(1, 'Say what happened or what you plan').max(1000),
+  followUp: z.string().refine(isValidDate, 'Choose a date').optional(),
+})
+
 export const applicationSchema = z.object({
   schoolId: id('Choose a school'),
   academicYearId: id('Choose a year'),

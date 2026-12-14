@@ -12,6 +12,7 @@
     "mobile": "npm run start -w @slms/mobile",
     "db:migrate": "npm run migrate -w @slms/api",
     "make-admin": "npm run make-admin -w @slms/api --",
+    "reset-password": "npm run reset-password -w @slms/api --",
     "build": "npm run build -w @slms/web",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "npm run lint -w @slms/web",

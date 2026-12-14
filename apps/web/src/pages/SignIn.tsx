@@ -74,6 +74,7 @@ function AuthForm() {
           {mode === 'sign-in' ? 'Create an account' : 'Sign in'}
         </button>
       </p>
+      {mode === 'sign-in' && <p className="mt-2 text-center text-sm text-muted">Forgot your password? Ask your school to contact the SLMS team.</p>}
     </>
   )
 }
@@ -126,6 +127,7 @@ function PortalChooser() {
       )}
       <div className="mt-6 flex flex-wrap gap-3">
         <Link to="/register-school" className={buttonClass('secondary')}>Register a school</Link>
+        <Link to="/account" className={buttonClass('quiet')}>Your account</Link>
       </div>
     </>
   )

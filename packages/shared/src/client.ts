@@ -101,6 +101,11 @@ export function createClient({ baseUrl, storage }: { baseUrl: string; storage: K
     async signUp(input: { firstName: string; surname: string; email: string; password: string; accountType: 'parent' | 'staff' }) {
       return signedIn(await request<{ token: string }>('/auth/sign-up', input))
     },
+    /** Changes the password and signs out every other device. Throws with the reason when it fails. */
+    async changePassword(input: { current: string; next: string }) {
+      token = (await request<{ token: string }>('/auth/change-password', input)).token
+      await storage.set(TOKEN, token)
+    },
     signOut: forget,
     /** Reloads who this person is, for example after a school approves them. */
     reloadMe: loadMe,

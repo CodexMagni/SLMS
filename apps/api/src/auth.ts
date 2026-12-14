@@ -25,15 +25,18 @@ export const decoyHash = await hashPassword(randomBytes(12).toString('hex'))
 const b64 = (v: string | Buffer) => Buffer.from(v).toString('base64url')
 const TOKEN_DAYS = 30
 
-/** A signed token (HS256 JWT) that says who this is, valid for 30 days. */
-export function signToken(userId: string, secret: string) {
+/** Who a token is for, and which password version it was issued under. */
+export interface TokenUser { id: string; version: number }
+
+/** A signed token (HS256 JWT) that says who this is, valid for 30 days or until the password changes. */
+export function signToken({ id, version }: TokenUser, secret: string) {
   const now = Math.floor(Date.now() / 1000)
-  const body = `${b64(JSON.stringify({ alg: 'HS256', typ: 'JWT' }))}.${b64(JSON.stringify({ sub: userId, iat: now, exp: now + TOKEN_DAYS * 86400 }))}`
+  const body = `${b64(JSON.stringify({ alg: 'HS256', typ: 'JWT' }))}.${b64(JSON.stringify({ sub: id, v: version, iat: now, exp: now + TOKEN_DAYS * 86400 }))}`
   return `${body}.${createHmac('sha256', secret).update(body).digest('base64url')}`
 }
 
-/** The user id in a valid token, or null. */
-export function readToken(token: string, secret: string): string | null {
+/** The user in a correctly signed, unexpired token, or null. */
+export function readToken(token: string, secret: string): TokenUser | null {
   const [header, payload, signature] = token.split('.')
   if (!header || !payload || !signature) return null
   const expected = createHmac('sha256', secret).update(`${header}.${payload}`).digest()
@@ -41,9 +44,9 @@ export function readToken(token: string, secret: string): string | null {
   if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null
   try {
     const { alg } = JSON.parse(Buffer.from(header, 'base64url').toString()) as { alg?: string }
-    const { sub, exp } = JSON.parse(Buffer.from(payload, 'base64url').toString()) as { sub?: string; exp?: number }
+    const { sub, exp, v = 0 } = JSON.parse(Buffer.from(payload, 'base64url').toString()) as { sub?: string; exp?: number; v?: number }
     if (alg !== 'HS256' || typeof sub !== 'string' || typeof exp !== 'number' || exp < Date.now() / 1000) return null
-    return sub
+    return { id: sub, version: v }
   } catch {
     return null
   }

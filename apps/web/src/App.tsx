@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
-import { BookOpen, Building2, CalendarDays, ChartNoAxesColumn, CircleAlert, ClipboardCheck, FileText, LayoutDashboard, LogOut, Moon, RefreshCw, Settings, Sun, Users, X, type LucideIcon } from 'lucide-react'
+import { BookOpen, Building2, CalendarDays, ChartNoAxesColumn, CircleAlert, ClipboardCheck, FileText, HeartHandshake, LayoutDashboard, LogOut, Moon, RefreshCw, Settings, Sun, UserRound, Users, X, type LucideIcon } from 'lucide-react'
 import { availablePortals, roleLabels, type Role } from '@slms/shared'
 import { Logo } from './components/Logo'
 import { Avatar } from './components/ui'
+import { Account } from './pages/Account'
 import { AdminDashboard, Admissions, Learners, Schools } from './pages/admin'
 import { ApplicationDetail, Applications, NewApplication } from './pages/applications'
 import { CalendarPage } from './pages/CalendarPage'
@@ -11,6 +12,7 @@ import { FamilyDashboard, FamilyHomework, FamilyMarks } from './pages/family'
 import { RegisterSchool } from './pages/RegisterSchool'
 import { Setup } from './pages/setup'
 import { SignIn, Start } from './pages/SignIn'
+import { EarlySupport } from './pages/support'
 import { Marks, Register, TeacherDashboard, TeacherHomework } from './pages/teacher'
 import { client, useClient } from './store'
 import { applyMode, currentMode } from './theme'
@@ -21,6 +23,7 @@ const dashboard = (element: ReactNode): Page => ({ path: '', label: 'Dashboard',
 const calendar = (canEdit = false): Page => ({ path: 'calendar', label: 'Calendar', icon: CalendarDays, element: <CalendarPage canEdit={canEdit} /> })
 const marks = (element: ReactNode): Page => ({ path: 'marks', label: 'Marks', icon: ChartNoAxesColumn, element })
 const homework = (element: ReactNode): Page => ({ path: 'homework', label: 'Homework', icon: BookOpen, element })
+const support: Page = { path: 'support', label: 'Early Support', icon: HeartHandshake, element: <EarlySupport /> }
 
 const portals: Record<Role, Page[]> = {
   parent: [
@@ -33,12 +36,13 @@ const portals: Record<Role, Page[]> = {
   teacher: [
     dashboard(<TeacherDashboard />), calendar(),
     { path: 'register', label: 'Register', icon: ClipboardCheck, element: <Register /> },
-    marks(<Marks />), homework(<TeacherHomework />),
+    marks(<Marks />), homework(<TeacherHomework />), support,
   ],
   admin: [
     dashboard(<AdminDashboard />), calendar(true),
     { path: 'admissions', label: 'Admissions', icon: FileText, element: <Admissions /> },
     { path: 'learners', label: 'Learners', icon: Users, element: <Learners /> },
+    support,
     { path: 'setup', label: 'School setup', icon: Settings, element: <Setup /> },
   ],
   platform: [{ path: '', label: 'Schools', icon: Building2, element: <Schools /> }],
@@ -116,6 +120,7 @@ function Portal({ role, children }: { role: Role; children: ReactNode }) {
           <button type="button" className="nav-tool" aria-label="Refresh" title="Refresh" onClick={() => void client.refresh()}><RefreshCw size={18} /></button>
           <ThemeButton />
           <Link to="/" className="nav-tool" aria-label="Switch portal" title="Switch portal"><LayoutDashboard size={18} /></Link>
+          <Link to="/account" className="nav-tool" aria-label="Your account" title="Your account"><UserRound size={18} /></Link>
           <button type="button" className="nav-tool" aria-label="Sign out" title="Sign out" onClick={() => void client.signOut()}><LogOut size={18} /></button>
         </div>
         <main id="main" className="mx-auto max-w-7xl px-4 pb-16 lg:px-8">
@@ -132,6 +137,7 @@ export default function App() {
     <Routes>
       <Route path="/" element={<Start />} />
       <Route path="/sign-in" element={<SignIn />} />
+      <Route path="/account" element={<Account />} />
       <Route path="/register-school" element={<RegisterSchool />} />
       {(Object.keys(portals) as Role[]).flatMap((role) => portals[role].map((p) => (
         <Route key={`${role}/${p.path}`} path={`/${role}/${p.path}`} element={<Portal role={role}>{p.element}</Portal>} />
