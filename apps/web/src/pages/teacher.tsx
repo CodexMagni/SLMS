@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CircleAlert, Plus, Trash2 } from 'lucide-react'
 import { assessmentSchema, attendanceLabels, average, classRoster, currentTerm, dayType, dayTypeLabels, dueLabel, fieldErrors, formatDate, greeting, homeworkSchema, markError, markProblems, percent, publishedChanges, termLabel, termMark, TODAY, type AppState, type Assignment, type AttendanceStatus, type Learner } from '@slms/shared'
 import { client, useClient, useData, useSchoolId } from '../store'
 import { Badge, Button, buttonClass, Dialog, Empty, Field, PageHeader } from '../components/ui'
+import { Announcements } from '../components/Announcements'
 import { TodayCard } from './family'
+import { SupportCard } from './support'
 
 const key = (a: Pick<Assignment, 'classId' | 'subjectId'>) => `${a.classId}|${a.subjectId}`
 let chosen = '' // the class and subject last picked, kept while the app is open
@@ -50,6 +52,7 @@ export function TeacherDashboard() {
               </section>
             )
           })}
+          <SupportCard role="teacher" />
           {state.assignments.map((a) => {
             const ids = state.assessments.filter((x) => x.classId === a.classId && x.subjectId === a.subjectId).map((x) => x.id)
             const unpublished = ids.filter((id) => Object.entries(state.draft[id] ?? {}).some(([l, v]) => state.published[id]?.[l] !== v)).length
@@ -60,6 +63,7 @@ export function TeacherDashboard() {
               </section>
             )
           })}
+          <Announcements />
         </div>
         <TodayCard calendarPath="/teacher/calendar" />
       </div>
@@ -75,22 +79,44 @@ const attendanceStyle: Record<AttendanceStatus, string> = {
 export function Register() {
   const { state, assignment, choose } = useTeaching()
   if (!assignment) return <><PageHeader title="Register" /><NoClasses /></>
-  return <ClassRegister key={assignment.classId} state={state} classId={assignment.classId} picker={<AssignmentPicker byClass value={assignment} onChange={choose} />} />
+  return <RegisterDay key={assignment.classId} state={state} classId={assignment.classId} picker={<AssignmentPicker byClass value={assignment} onChange={choose} />} />
 }
 
-function ClassRegister({ state, classId, picker }: { state: AppState; classId: string; picker: React.ReactNode }) {
-  const roster = classRoster(state, classId), saved0 = state.registers[classId]
-  const [entries, setEntries] = useState<Record<string, AttendanceStatus>>(saved0 ?? {})
-  const [saved, setSaved] = useState(!!saved0)
-  const set = (next: Record<string, AttendanceStatus>) => { setEntries(next); setSaved(false) }
+type Entries = Record<string, AttendanceStatus>
+
+/** Today's register, or an earlier day's to correct or fill in. */
+function RegisterDay({ state, classId, picker }: { state: AppState; classId: string; picker: React.ReactNode }) {
+  const [date, setDate] = useState(TODAY)
+  const [past, setPast] = useState<{ date: string; entries: Entries } | null>(null)
+  useEffect(() => {
+    if (date === TODAY) return
+    let current = true
+    void client.run('getRegister', { classId, date }, { reload: false }).then((entries) => { if (!current) return; if (entries === false) setDate(TODAY); else setPast({ date, entries }) })
+    return () => { current = false }
+  }, [classId, date])
+  const tools = <>
+    {picker}
+    <input type="date" aria-label="Day" className="field w-auto" max={TODAY} value={date} onChange={(e) => { if (e.target.value && e.target.value <= TODAY) { setPast(null); setDate(e.target.value) } }} />
+  </>
+  const found = date === TODAY ? state.registers[classId] : past?.date === date ? past.entries : null
+  if (found === null) return <><PageHeader title={`Register, ${className(state, classId)}`} note={formatDate(date, true)}>{tools}</PageHeader><p className="py-10 text-center text-muted">Loading…</p></>
+  return <ClassRegister key={date} state={state} classId={classId} date={date} initial={found} picker={tools} />
+}
+
+function ClassRegister({ state, classId, date, initial, picker }: { state: AppState; classId: string; date: string; initial?: Entries; picker: React.ReactNode }) {
+  const roster = classRoster(state, classId)
+  // Learners who have since left the class stay as they were.
+  const [entries, setEntries] = useState<Entries>(() => Object.fromEntries(roster.flatMap((l) => (initial?.[l.id] ? [[l.id, initial[l.id]!]] : []))))
+  const [saved, setSaved] = useState(roster.length > 0 && roster.every((l) => initial?.[l.id]))
+  const set = (next: Entries) => { setEntries(next); setSaved(false) }
   const left = roster.filter((l) => !entries[l.id]).length
-  const today = dayType(TODAY)
+  const day = dayType(date)
   return (
     <>
-      <PageHeader title={`Register, ${className(state, classId)}`} note={`${formatDate(TODAY, true)}${today !== 'school' ? `. ${dayTypeLabels[today]}: no school today.` : ''}`}>
+      <PageHeader title={`Register, ${className(state, classId)}`} note={`${formatDate(date, true)}${day !== 'school' ? `. ${dayTypeLabels[day]}: not a school day.` : ''}`}>
         {picker}
         <Button kind="secondary" disabled={!roster.length} onClick={() => set(Object.fromEntries(roster.map((l) => [l.id, 'present' as const])))}>Mark all present</Button>
-        <Button disabled={!roster.length || left > 0 || saved} onClick={async () => { if ((await client.run('saveRegister', { classId, date: TODAY, entries })) !== false) setSaved(true) }}>{saved ? 'Register saved' : left ? `${left} left to mark` : 'Save register'}</Button>
+        <Button disabled={!roster.length || left > 0 || saved} onClick={async () => { if ((await client.run('saveRegister', { classId, date, entries })) !== false) setSaved(true) }}>{saved ? 'Register saved' : left ? `${left} left to mark` : 'Save register'}</Button>
       </PageHeader>
       {!roster.length ? <Empty>No learners in this class yet.</Empty> : (
         <ul className="card divide-y divide-line px-5">

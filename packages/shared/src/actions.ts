@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { isValidDate } from './calendar'
-import { applicationSchema, assessmentSchema, classSchema, eventSchema, homeworkSchema, schoolApplicationSchema } from './schemas'
+import { announcementSchema, applicationSchema, assessmentSchema, classSchema, eventSchema, homeworkSchema, schoolApplicationSchema, supportNoteSchema } from './schemas'
+import type { AttendanceStatus } from './types'
 
 const id = z.string().uuid()
 const date = z.string().refine(isValidDate, 'Choose a date')
@@ -20,7 +21,12 @@ export const actionSchemas = {
   resubmitApplication: z.object({ id }),
   toggleHomework: z.object({ homeworkId: id, learnerId: id }),
 
+  /** Staff who are also parents: opens the parent portal for this account. */
+  becomeParent: z.object({}),
+
   // Teachers
+  /** The saved register for one class and day. */
+  getRegister: z.object({ classId: id, date }),
   saveRegister: z.object({ classId: id, date, entries: z.record(z.string().uuid(), z.enum(['present', 'absent', 'late', 'excused'])) }),
   addAssessment: assessmentSchema.extend({ classId: id, subjectId: id }),
   /** Saves the marks in `changes`, then publishes every listed assessment. A changed published mark needs `reason`. */
@@ -32,7 +38,13 @@ export const actionSchemas = {
   addHomework: homeworkSchema.extend({ classId: id, subjectId: id }),
   removeHomework: z.object({ id }),
 
+  // Teachers and school administrators
+  addSupportNote: supportNoteSchema.extend({ learnerId: id }),
+  finishFollowUp: z.object({ id }),
+
   // School administrators
+  addAnnouncement: announcementSchema.extend({ schoolId: id }),
+  removeAnnouncement: z.object({ id }),
   decideApplication: z.object({ id, status: z.enum(['under_review', 'info_required', 'waitlisted', 'rejected']), message: z.string().trim().max(500).optional() }),
   approveApplication: z.object({ id, classId: id }),
   addEvent: eventSchema.extend({ schoolId: id }),
@@ -67,5 +79,6 @@ export interface ActionResults {
   openSchools: OpenSchool[]
   openGrades: OpenGrade[]
   submitApplication: { id: string; ap: string; scn: string }
+  getRegister: Record<string, AttendanceStatus>
 }
 export type ActionResult<A extends ActionName> = A extends keyof ActionResults ? ActionResults[A] : null

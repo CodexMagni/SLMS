@@ -1,4 +1,4 @@
-import { emptyState, gradeName, type AppState, type AttendanceStatus, type Learner, type Me, type Membership, type Role, type SchoolRecord, type StaffRole } from '@slms/shared'
+import { emptyState, gradeName, type AppState, type AttendanceStatus, type Learner, type Me, type Membership, type Role, type SchoolRecord, type StaffRole, type SupportSignals } from '@slms/shared'
 import type { Db } from './db'
 
 const portalRole = { school_admin: 'admin', teacher: 'teacher', parent: 'parent', learner: 'learner' } as Record<string, Role | undefined>
@@ -54,7 +54,8 @@ export async function loadState(db: Db, me: Me, role: Role, schoolId: string | u
       LEFT JOIN learner_enrolments e ON e.learner_id = l.id AND e.status = 'active'
       LEFT JOIN academic_years y ON y.id = e.academic_year_id
      WHERE l.school_id IS NOT NULL AND ($1::uuid IS NULL OR l.school_id = $1) AND ${who}
-     ORDER BY l.id, y.year DESC NULLS LAST`, [role === 'parent' ? null : schoolId])
+     -- This year's class first: a learner may already have a place for next year.
+     ORDER BY l.id, (y.year = extract(year FROM $2::date)) DESC NULLS LAST, y.year NULLS LAST`, [role === 'parent' ? null : schoolId, today])
 
   const schoolIds = role === 'parent' ? [...new Set(learnerRows.map((r) => r.school_id as string))] : [schoolId!]
   const schoolNames = new Map(me.memberships.map((m) => [m.schoolId, m.schoolName]))
@@ -148,6 +149,22 @@ export async function loadState(db: Db, me: Me, role: Role, schoolId: string | u
      WHERE school_id = ANY($1) AND date >= make_date(extract(year FROM $2::date)::int, 1, 1) ORDER BY date, title`, [schoolIds, today])
   s.events = events.map((r) => ({ id: r.id, schoolId: r.school_id, date: r.date, title: r.title, detail: r.detail ?? undefined, audience: r.audience }))
 
+  const { rows: news } = await db.query(`
+    SELECT id, school_id, title, body, (created_at AT TIME ZONE 'Africa/Johannesburg')::date AS date FROM announcements
+     WHERE school_id = ANY($1) AND created_at > now() - interval '60 days' ORDER BY created_at DESC LIMIT 20`, [schoolIds])
+  s.announcements = news.map((r) => ({ id: r.id, schoolId: r.school_id, title: r.title, body: r.body, date: r.date }))
+
+  if (role === 'parent' || role === 'learner') {
+    const { rows } = await db.query(`
+      SELECT learner_id, date, status FROM attendance
+       WHERE learner_id = ANY($1) AND status IN ('absent', 'late', 'excused') AND date BETWEEN $2::date - 60 AND $2::date ORDER BY date DESC`, [learnerIds, today])
+    s.absences = rows.map((r) => ({ learnerId: r.learner_id, date: r.date, status: r.status }))
+  } else {
+    s.support = await loadSupport(db, learnerIds, schoolId!, today)
+    const { rows } = await db.query(`SELECT * FROM school_support_notes($1)`, [schoolId])
+    s.supportNotes = rows.map((r) => ({ id: r.id, learnerId: r.learner_id, author: r.author, kind: r.kind, body: r.body, followUp: r.follow_up ?? undefined, followedUp: r.followed_up, createdOn: r.created_on }))
+  }
+
   if (role === 'teacher' || role === 'admin') {
     const { rows } = await db.query(`SELECT class_id, learner_id, status FROM attendance WHERE date = $1 AND class_id = ANY($2)`, [today, classIds])
     for (const r of rows) (s.registers[r.class_id] ??= {})[r.learner_id] = r.status as AttendanceStatus
@@ -158,7 +175,7 @@ export async function loadState(db: Db, me: Me, role: Role, schoolId: string | u
     s.applications = rows.map((r) => ({
       id: r.id, schoolId: r.school_id, schoolName: r.school_name, ap: r.application_number, scn: r.student_number ?? undefined, scnStatus: r.student_number_status ?? undefined,
       firstName: r.first_name, surname: r.surname, dateOfBirth: r.date_of_birth, grade: gradeName(r.grade_level), year: r.year, type: r.application_type,
-      parentName: r.applicant_name, submittedOn: (r.submitted_at as Date).toISOString().slice(0, 10), documents: r.documents, requiredDocuments: 3,
+      parentName: r.applicant_name, submittedOn: (r.submitted_at as Date).toLocaleDateString('en-CA', { timeZone: 'Africa/Johannesburg' }), documents: r.documents, requiredDocuments: 3,
       status: r.status, message: r.decision_reason ?? undefined,
     }))
   }
@@ -176,4 +193,39 @@ export async function loadState(db: Db, me: Me, role: Role, schoolId: string | u
     s.subjects = [...new Map(s.assignments.map((a) => [a.subjectId, { id: a.subjectId, name: a.subject }])).values()]
   }
   return s
+}
+
+/** What the Early Support rules need. Runs as the signed-in person, so a teacher's view covers only marks they may see. */
+async function loadSupport(db: Db, learnerIds: string[], schoolId: string, today: string): Promise<SupportSignals[]> {
+  const of = new Map<string, SupportSignals>(learnerIds.map((id) => [id, { learnerId: id, recent: [], subjects: [], homeworkSet: 0, homeworkMissed: 0 }]))
+  // Only days in the last 60, so an old absence doesn't follow a learner into a new term.
+  const { rows: days } = await db.query(`
+    SELECT learner_id, status FROM (
+      SELECT learner_id, date, status, row_number() OVER (PARTITION BY learner_id ORDER BY date DESC) AS n
+        FROM attendance WHERE learner_id = ANY($1) AND school_id = $2 AND date BETWEEN $3::date - 60 AND $3::date) d
+     WHERE n <= 20 ORDER BY learner_id, n`, [learnerIds, schoolId, today])
+  // Leaving early still counts as having been at school.
+  for (const r of days) of.get(r.learner_id)!.recent.push(r.status === 'early_departure' ? 'present' : r.status)
+
+  const { rows: marks } = await db.query(`
+    SELECT r.learner_id, s.name AS subject, r.term_mark, t.start_date FROM term_subject_results r
+      JOIN academic_terms t ON t.id = r.term_id JOIN subjects s ON s.id = r.subject_id
+     WHERE r.learner_id = ANY($1) AND t.school_id = $2 AND t.start_date BETWEEN $3::date - 400 AND $3::date
+     ORDER BY t.start_date DESC`, [learnerIds, schoolId, today])
+  const { rows: [current] } = await db.query(`SELECT max(start_date) AS start FROM academic_terms WHERE school_id = $1 AND start_date <= $2`, [schoolId, today])
+  for (const r of marks) {
+    const list = of.get(r.learner_id)!.subjects, known = list.find((x) => x.subject === r.subject)
+    if (r.start_date === current.start) list.push({ subject: r.subject, mark: r.term_mark })
+    else if (known && known.previous === undefined) known.previous = r.term_mark
+  }
+
+  // Homework nobody in the class ticked says nothing about one learner, so it doesn't count.
+  const { rows: homework } = await db.query(`
+    SELECT e.learner_id, count(*)::int AS set, count(*) FILTER (WHERE d.learner_id IS NULL)::int AS missed
+      FROM learner_enrolments e JOIN homework h ON h.class_id = e.class_id AND h.due_date >= $3::date - 14 AND h.due_date < $3::date
+       AND EXISTS (SELECT 1 FROM homework_done x WHERE x.homework_id = h.id)
+      LEFT JOIN homework_done d ON d.homework_id = h.id AND d.learner_id = e.learner_id
+     WHERE e.learner_id = ANY($1) AND e.school_id = $2 AND e.status = 'active' GROUP BY 1`, [learnerIds, schoolId, today])
+  for (const r of homework) Object.assign(of.get(r.learner_id)!, { homeworkSet: r.set, homeworkMissed: r.missed })
+  return [...of.values()].filter((x) => x.recent.length || x.subjects.length || x.homeworkSet)
 }

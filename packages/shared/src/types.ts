@@ -1,4 +1,5 @@
 import type { ISODate } from './calendar'
+import type { SupportSignals } from './support'
 
 /** A portal. `admin` is a school administrator; `platform` is the team that approves schools. */
 export type Role = 'parent' | 'learner' | 'teacher' | 'admin' | 'platform'
@@ -35,6 +36,11 @@ export interface SchoolTerm { id: string; schoolId: string; year: number; number
 export interface Assessment { id: string; classId: string; subjectId: string; subject: string; termId: string; name: string; maximum: number; weight: number; date: ISODate }
 export interface Homework { id: string; classId: string; subjectId: string; subject: string; title: string; instructions: string; due: ISODate; doneBy: string[] }
 export interface SchoolEvent { id: string; schoolId: string; date: ISODate; title: string; detail?: string; audience: string }
+export interface Announcement { id: string; schoolId: string; title: string; body: string; date: ISODate }
+/** A day a learner was away or late, for their family. */
+export interface Absence { learnerId: string; date: ISODate; status: Exclude<AttendanceStatus, 'present'> }
+export type SupportKind = 'note' | 'call' | 'meeting' | 'plan'
+export interface SupportNote { id: string; learnerId: string; author: string; kind: SupportKind; body: string; followUp?: ISODate; followedUp: boolean; createdOn: ISODate }
 export interface ClassInfo {
   id: string; name: string; yearId: string; year: number; gradeId: string; grade: string
   capacity: number; enrolled: number; classTeacherId?: string; classTeacher?: string
@@ -64,6 +70,12 @@ export interface AppState {
   published: Record<string, Record<string, number>>
   homework: Homework[]
   events: SchoolEvent[]
+  announcements: Announcement[]
+  /** Family portals: days away or late in the last 60 days, newest first. */
+  absences: Absence[]
+  /** Teacher and administrator portals: what the Early Support rules look at, and what staff did. */
+  support: SupportSignals[]
+  supportNotes: SupportNote[]
   /** Today's register per class: learner id to status. */
   registers: Record<string, Record<string, AttendanceStatus>>
   classes: ClassInfo[]
@@ -77,6 +89,7 @@ export interface AppState {
 
 export const emptyState = (today: ISODate): AppState => ({
   today, learners: [], applications: [], terms: [], currentTerms: {}, assessments: [], draft: {}, published: {}, homework: [], events: [],
+  announcements: [], absences: [], support: [], supportNotes: [],
   registers: {}, classes: [], assignments: [], subjects: [], years: [], grades: [], staff: [], schools: [],
 })
 
@@ -94,4 +107,5 @@ export const statusLabels: Record<ApplicationStatus, string> = {
 export const statusTone: Record<ApplicationStatus, 'info' | 'warn' | 'good' | 'bad' | 'plain'> = {
   submitted: 'info', under_review: 'info', info_required: 'warn', waitlisted: 'plain', approved: 'good', rejected: 'bad', withdrawn: 'plain',
 }
+export const supportKindLabels: Record<SupportKind, string> = { note: 'Note', call: 'Phone call', meeting: 'Meeting', plan: 'Support plan' }
 export const attendanceLabels: Record<AttendanceStatus, string> = { present: 'Present', absent: 'Absent', late: 'Late', excused: 'Excused' }

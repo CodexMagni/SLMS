@@ -7,7 +7,7 @@ import LogOut from 'lucide-react-native/icons/log-out'
 import Moon from 'lucide-react-native/icons/moon'
 import RefreshCw from 'lucide-react-native/icons/refresh-cw'
 import Sun from 'lucide-react-native/icons/sun'
-import { classRoster, dueLabel, formatDate, greeting, homeworkDue, isOpen, isUrgent, percent, termAverage, TODAY, upcomingItems, yearProgress, type Learner } from '@slms/shared'
+import { attendanceLabels, classRoster, dueLabel, formatDate, greeting, homeworkDue, isOpen, isUrgent, percent, supportCases, termAverage, TODAY, upcomingItems, yearProgress, type Learner } from '@slms/shared'
 import { Badge, Button, Card, Empty, IconButton, Muted, Row, Screen, StatusBadge, Txt } from '../components/ui'
 import { Upcoming } from '../components/Upcoming'
 import { YearRing } from '../components/YearRing'
@@ -33,6 +33,52 @@ function HomeScreen({ children }: { children: ReactNode }) {
       {children}
       <Card><Txt size="heading" weight="semibold">Coming up</Txt><Upcoming items={upcomingItems(events, TODAY, 4)} /></Card>
     </Screen>
+  )
+}
+
+/** School news from the last 60 days. */
+function Announcements() {
+  const { announcements } = useData()
+  if (!announcements.length) return null
+  return (
+    <Card>
+      <Txt size="heading" weight="semibold">Announcements</Txt>
+      {announcements.slice(0, 5).map((a, i) => (
+        <Row key={a.id} first={i === 0}><View style={{ flex: 1 }}><Txt weight="semibold">{a.title}</Txt><Muted size="small">{formatDate(a.date)}</Muted><Txt>{a.body}</Txt></View></Row>
+      ))}
+    </Card>
+  )
+}
+
+/** Days a child was away or late in the last 60 days. */
+function DaysAway({ learners }: { learners: Learner[] }) {
+  const { absences } = useData()
+  if (!absences.length) return null
+  return (
+    <Card>
+      <Txt size="heading" weight="semibold">Days away or late</Txt>
+      {absences.slice(0, 10).map((a, i) => (
+        <Row key={a.learnerId + a.date} first={i === 0}>
+          <View style={{ flex: 1 }}><Txt weight="semibold">{formatDate(a.date, true)}</Txt>{learners.length > 1 ? <Muted size="small">{learners.find((l) => l.id === a.learnerId)?.firstName}</Muted> : null}</View>
+          <Badge tone={a.status === 'absent' ? 'bad' : a.status === 'late' ? 'warn' : 'info'}>{attendanceLabels[a.status]}</Badge>
+        </Row>
+      ))}
+    </Card>
+  )
+}
+
+/** Who needs help now. Notes and follow-ups are written in the web system. */
+function Support() {
+  const now = supportCases(useData()).filter((c) => c.level === 'now')
+  if (!now.length) return null
+  return (
+    <Card>
+      <Txt size="heading" weight="semibold">Early Support</Txt>
+      <Muted>{`${now.length} ${now.length === 1 ? 'learner needs' : 'learners need'} support now. Write notes in the web system.`}</Muted>
+      {now.slice(0, 5).map((x) => (
+        <Row key={x.learner.id}><View style={{ flex: 1 }}><Txt weight="semibold">{x.learner.firstName} {x.learner.surname}{x.learner.className ? `, ${x.learner.className}` : ''}</Txt><Muted size="small">{x.reasons.map((r) => r.text).join('. ')}</Muted></View></Row>
+      ))}
+    </Card>
   )
 }
 
@@ -79,6 +125,8 @@ export function FamilyHome({ role }: { role: 'parent' | 'learner' }) {
           )) : <Empty>Nothing due. Enjoy the afternoon.</Empty>}
         </Card>
       ) : null}
+      <DaysAway learners={learners} />
+      <Announcements />
     </HomeScreen>
   )
 }
@@ -99,6 +147,8 @@ export function TeacherHome() {
           </Card>
         )
       })}
+      <Support />
+      <Announcements />
     </HomeScreen>
   )
 }

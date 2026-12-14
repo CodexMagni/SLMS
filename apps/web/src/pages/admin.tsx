@@ -4,12 +4,15 @@ import { KeyRound, Search } from 'lucide-react'
 import { formatDate, grades, greeting, isOpen, statusLabels, TODAY, type Application, type ApplicationStatus, type Learner, type SchoolRecord } from '@slms/shared'
 import { client, useClient, useData } from '../store'
 import { Badge, Button, buttonClass, Dialog, Empty, Field, NumberTag, PageHeader, StatusBadge } from '../components/ui'
+import { Announcements } from '../components/Announcements'
 import { TodayCard } from './family'
+import { SupportCard } from './support'
 
 export function AdminDashboard() {
   const s = useData(), { me } = useClient()
   const open = s.applications.filter((a) => isOpen(a.status))
-  const marked = s.classes.filter((c) => s.registers[c.id]).length
+  const classes = s.classes.filter((c) => c.year === Number(TODAY.slice(0, 4)))
+  const marked = classes.filter((c) => s.registers[c.id]).length
   const absent = Object.values(s.registers).flatMap((r) => Object.values(r)).filter((x) => x === 'absent').length
   const setupDone = s.years.length > 0 && s.grades.length > 0 && s.classes.length > 0 && s.subjects.length > 0
   return (
@@ -24,17 +27,19 @@ export function AdminDashboard() {
               <Link to="/admin/setup" className={`${buttonClass()} mt-4`}>Open school setup</Link>
             </section>
           )}
+          <SupportCard role="admin" />
           <section className="card p-5">
             <div className="mb-2 flex items-baseline justify-between gap-4"><h2 className="text-xl">{open.length} open applications</h2><Link to="/admin/admissions" className="font-semibold text-ember-text hover:underline">Admissions</Link></div>
             {open.length ? <ul className="divide-y divide-line">{open.slice(0, 5).map((a) => <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div><p className="font-semibold">{a.firstName} {a.surname}</p><p className="text-sm text-muted">Grade {a.grade}, sent {formatDate(a.submittedOn)}</p></div><StatusBadge status={a.status} /></li>)}</ul>
               : <Empty>No applications waiting.</Empty>}
           </section>
-          {s.classes.length > 0 && (
+          {classes.length > 0 && (
             <section className="card flex flex-wrap items-center justify-between gap-4 p-5">
-              <div><h2>Today's registers</h2><p className="text-muted">{marked} of {s.classes.length} classes marked{marked ? `, ${absent} absent` : ''}.</p></div>
-              <Badge tone={marked === s.classes.length ? 'good' : 'warn'}>{marked === s.classes.length ? 'All in' : 'Waiting'}</Badge>
+              <div><h2>Today's registers</h2><p className="text-muted">{marked} of {classes.length} classes marked{marked ? `, ${absent} absent` : ''}.</p></div>
+              <Badge tone={marked === classes.length ? 'good' : 'warn'}>{marked === classes.length ? 'All in' : 'Waiting'}</Badge>
             </section>
           )}
+          <Announcements canEdit />
         </div>
         <TodayCard calendarPath="/admin/calendar" />
       </div>

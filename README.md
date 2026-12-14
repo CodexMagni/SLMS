@@ -10,6 +10,14 @@ School management for South African schools, Grade R to 12: a React web system, 
 | `packages/shared` | Used by all three: types, the API client, colours, school calendar, marks rules, validation |
 | `db` | Database migrations and their tests |
 
+## Early Support
+
+Most school systems store absences and marks. This one reads them and tells staff who is slipping while there is still time to help. Teachers and administrators see a list of learners with the reasons in plain words ("Absent 3 recorded days in a row", "Mathematics fell from 61% to 44%"), write down the call, meeting or plan, and set a date to follow up.
+
+- The rules are fixed and readable, in `packages/shared/src/support.ts`. There is no AI and no hidden score.
+- Teachers see only learners they teach, and marks only in their own subjects. Administrators see the whole school.
+- Parents and learners cannot see the list or the notes in the apps.
+
 There is no sample data. Everything you see comes from the database.
 
 ## Set up Neon (once)
@@ -30,6 +38,7 @@ Needs Node 24.3 or newer. Run these from this folder, each in its own terminal.
 | `npm run api` | The API at http://localhost:8787. Start this first. http://localhost:8787/health shows whether it reaches Neon |
 | `npm run web` | Web system at http://localhost:5173 |
 | `npm run mobile` | The app. Scan the code with Expo Go. For a real phone, copy `apps/mobile/.env.example` to `apps/mobile/.env` and put your computer's Wi-Fi address in it |
+| `npm run reset-password -- person@example.com` | Gives someone who is locked out a temporary password and ends their other sign-ins. Check who is asking first |
 | `npm test` | Shared rules and database checks (in-memory Postgres, no Neon needed) |
 | `npm run typecheck`, `npm run lint`, `npm run build` | Checks and the production web build |
 
@@ -39,16 +48,16 @@ Needs Node 24.3 or newer. Run these from this folder, each in its own terminal.
 2. **A principal** creates an account and chooses **Register a school**. You approve it under Platform team > Schools. They become its administrator.
 3. **The administrator** opens **School setup**: adds the school year (term dates are filled in from the gazette), grades, subjects, classes, then staff by email (each person creates their own account first), and who teaches what. Turning on admissions for a year lets parents apply.
 4. **Parents** create an account and register a learner: they choose the school, grade and year, and get an AP number and a reserved student number (SCN) at once. When the school approves, the child is placed in a class and the parent sees marks, homework, attendance and the calendar.
-5. **Teachers** take the register, add assessments, enter and publish marks, and set homework. **Learners** get their own login when the administrator links an account to them (Learners > Give login).
+5. **Teachers** take the register, add assessments, enter and publish marks, and set homework. They can open an earlier day's register to correct it. **Learners** get their own login when the administrator links an account to them (Learners > Give login).
 
 ## How it fits together
 
 The apps never talk to the database directly. They call the API, which checks the sign-in token, then runs each request inside a transaction as the Postgres role `authenticated`, with the person's id set for `auth.uid()`. The row-level rules and functions in `db/migrations` decide what each person may see and change, so a bug in the API or an app cannot show one school's data to another.
 
-- Passwords are hashed with scrypt; tokens are signed with `JWT_SECRET` and last 30 days. Sign-in allows 10 tries per 15 minutes per email.
+- Passwords are hashed with scrypt; tokens are signed with `JWT_SECRET` and last 30 days, or until the password changes. Sign-in allows 10 tries per 15 minutes per email.
 - `auth.users` holds emails and password hashes. Nothing the apps can call reads it, apart from functions that return the signed-in person's own email or look someone up by an email an administrator typed.
 
-Not built yet: password reset and email verification, document upload, notifications, report cards.
+Not built yet: resetting a forgotten password by email, email verification, document upload, notifications, report cards.
 
 ## School calendar
 

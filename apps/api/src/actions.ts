@@ -42,6 +42,12 @@ const handlers: { [A in ActionName]: Handler<A> } = {
     return r.done
   },
 
+  async becomeParent(db) { return changed(await db.query(`UPDATE profiles SET is_parent = true WHERE id = auth.uid()`)) },
+
+  async getRegister(db, { classId, date }) {
+    const { rows } = await db.query(`SELECT learner_id, status FROM attendance WHERE class_id = $1 AND date = $2`, [classId, date])
+    return Object.fromEntries(rows.map((r) => [r.learner_id, r.status]))
+  },
   async saveRegister(db, { classId, date, entries }) {
     await db.query(`SELECT save_register($1, $2, $3)`, [classId, date, JSON.stringify(entries)])
     return null
@@ -67,6 +73,11 @@ const handlers: { [A in ActionName]: Handler<A> } = {
   },
   async removeHomework(db, { id }) { return changed(await db.query(`DELETE FROM homework WHERE id = $1`, [id])) },
 
+  async addSupportNote(db, n) { await db.query(`SELECT add_support_note($1, $2, $3, $4)`, [n.learnerId, n.kind, n.body, n.followUp ?? null]); return null },
+  async finishFollowUp(db, { id }) { await db.query(`SELECT finish_follow_up($1)`, [id]); return null },
+
+  async addAnnouncement(db, a) { await db.query(`INSERT INTO announcements (school_id, title, body) VALUES ($1, $2, $3)`, [a.schoolId, a.title, a.body]); return null },
+  async removeAnnouncement(db, { id }) { return changed(await db.query(`DELETE FROM announcements WHERE id = $1`, [id])) },
   async decideApplication(db, { id, status, message }) {
     if (status === 'rejected') await db.query(`SELECT reject_application($1, $2)`, [id, message ?? ''])
     else await db.query(`SELECT review_application($1, $2, $3)`, [id, status, message ?? null])

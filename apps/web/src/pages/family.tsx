@@ -1,7 +1,8 @@
 import { Link } from 'react-router-dom'
 import { Check, Plus } from 'lucide-react'
-import { currentTerm, dueLabel, formatDate, greeting, homeworkDue, homeworkFor, isOpen, isUrgent, percent, subjectResults, termAverage, termLabel, TODAY, upcomingItems, yearProgress, type Learner } from '@slms/shared'
+import { attendanceLabels, currentTerm, dueLabel, formatDate, greeting, homeworkDue, homeworkFor, isOpen, isUrgent, percent, subjectResults, termAverage, termLabel, TODAY, upcomingItems, yearProgress, type Learner } from '@slms/shared'
 import { client, useClient, useData } from '../store'
+import { Announcements } from '../components/Announcements'
 import { Avatar, Badge, buttonClass, Empty, NumberTag, PageHeader, StatusBadge } from '../components/ui'
 import { TrendChart } from '../components/TrendChart'
 import { Upcoming } from '../components/Upcoming'
@@ -30,6 +31,7 @@ export function TodayCard({ calendarPath }: { calendarPath: string }) {
 function ChildCard({ learner, showSchool }: { learner: Learner; showSchool: boolean }) {
   const state = useData()
   const stats = [['Term average', percent(termAverage(state, learner), 0)], ['Attendance', learner.attendance === null ? '–' : `${learner.attendance}%`], ['Homework', String(homeworkDue(state, learner).length)]]
+  const days = state.absences.filter((a) => a.learnerId === learner.id)
   return (
     <article className="card p-5">
       <div className="flex items-start gap-4">
@@ -45,6 +47,12 @@ function ChildCard({ learner, showSchool }: { learner: Learner; showSchool: bool
       <dl className="nums mt-5 grid grid-cols-3 divide-x divide-line">
         {stats.map(([k, v], i) => <div key={k} className={i ? 'pl-4' : ''}><dt className="text-sm text-muted">{k}</dt><dd className="text-3xl font-semibold tracking-tight">{v}</dd></div>)}
       </dl>
+      {days.length > 0 && (
+        <details className="mt-4 border-t border-line pt-4">
+          <summary className="cursor-pointer font-semibold">Days away or late ({days.length} in the last 60 days)</summary>
+          <ul className="mt-2 space-y-2">{days.map((d) => <li key={d.date} className="flex items-center justify-between gap-4"><span>{formatDate(d.date, true)}</span><Badge tone={d.status === 'absent' ? 'bad' : d.status === 'late' ? 'warn' : 'info'}>{attendanceLabels[d.status]}</Badge></li>)}</ul>
+        </details>
+      )}
     </article>
   )
 }
@@ -70,6 +78,7 @@ export function FamilyDashboard({ role }: { role: Family }) {
               <Link to="/parent/applications/new" className={`${buttonClass()} mt-4`}><Plus size={18} />Register a learner</Link>
             </section>
           )}
+          <Announcements />
           {applications.map((a) => (
             <article key={a.id} className="flex flex-wrap items-center gap-4 rounded-2xl border border-dashed border-control p-5">
               <Avatar name={`${a.firstName} ${a.surname}`} />
